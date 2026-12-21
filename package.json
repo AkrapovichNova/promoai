@@ -1,0 +1,15 @@
+{
+  "name": "promoai",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run -w @promoai/shared typecheck && npm run -w @promoai/api typecheck && npm run -w @promoai/mobile typecheck",
+    "dev:api": "npm run -w @promoai/api dev",
+    "test:api": "npm run -w @promoai/api test",
+    "build:shared": "npm run -w @promoai/shared build"
+  }
+}
