@@ -45,12 +45,12 @@ export const toneValues = [
 export const businessProfileInput = z.object({
   name: z.string().trim().min(1).max(120),
   industry: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(2000).default(''),
-  audience: z.string().trim().max(1000).default(''),
+  description: z.string().trim().max(4000).default(''),
+  audience: z.string().trim().max(2000).default(''),
   tone: z.enum(toneValues).default('friendly'),
-  advantages: z.array(z.string().trim().min(1).max(200)).max(10).default([]),
-  city: z.string().trim().max(120).default(''),
-  website: z.string().trim().max(200).default(''),
+  advantages: z.array(z.string().trim().min(1).max(500)).max(20).default([]),
+  city: z.string().trim().max(200).default(''),
+  website: z.string().trim().max(1000).default(''),
 });
 export type BusinessProfileInput = z.infer<typeof businessProfileInput>;
 

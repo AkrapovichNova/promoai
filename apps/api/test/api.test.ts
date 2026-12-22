@@ -149,6 +149,33 @@ describe('business profile and modules', () => {
     expect(get.json().profile.advantages).toEqual(['Fresh beans']);
   });
 
+  it('accepts long website links and long advantage lines in the business profile', async () => {
+    const u = await register(`profile-long-${Date.now()}@test.dev`);
+    const website = `https://www.google.com/url?sa=i&source=images&${'x'.repeat(400)}`;
+    const advantage = 'a'.repeat(450);
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/business-profile',
+      headers: u.headers,
+      payload: { name: 'Shashlik House', industry: 'Cafe', tone: 'professional', advantages: [advantage], website },
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().profile.website).toBe(website);
+    expect(put.json().profile.advantages).toEqual([advantage]);
+  });
+
+  it('names the invalid field in the validation message', async () => {
+    const u = await register(`profile-bad-${Date.now()}@test.dev`);
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/business-profile',
+      headers: u.headers,
+      payload: { name: '', industry: 'Cafe' },
+    });
+    expect(put.statusCode).toBe(400);
+    expect(put.json().error.message).toContain('name');
+  });
+
   it('runs the assistant flow and stores messages', async () => {
     const u = await register(`chat-${Date.now()}@test.dev`);
     const conv = await app.inject({ method: 'POST', url: '/conversations', headers: u.headers, payload: {} });
