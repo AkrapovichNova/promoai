@@ -17,6 +17,8 @@ export type TextResult = {
 export type ImageRequest = {
   prompt: string;
   size?: '1024x1024' | '1024x1792' | '1792x1024';
+  /** Real photos of the business (URLs or data URLs). When set, the model edits them instead of inventing a scene. */
+  referenceImages?: string[];
 };
 
 export type ImageResult = {

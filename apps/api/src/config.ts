@@ -18,6 +18,10 @@ const envSchema = z.object({
   BASETEN_API_URL: z.string().default('https://inference.baseten.co/v1'),
   WAVESPEED_API_KEY: z.string().optional(),
   WAVESPEED_MODEL: z.string().default('bytedance/seedream-v5.0-flash'),
+  /** Model used when real business photos are passed as references. Empty = text-to-image only. */
+  WAVESPEED_EDIT_MODEL: z.string().default('bytedance/seedream-v5.0-flash/edit'),
+  /** Google Maps Places API (New) key: finds real photos of the business by name and city. Empty = off. */
+  GOOGLE_MAPS_API_KEY: z.string().optional(),
   BILLING_MODE: z.enum(['dev', 'store']).default('store'),
   REVENUECAT_WEBHOOK_SECRET: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug']).default('info'),

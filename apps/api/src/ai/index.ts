@@ -25,7 +25,7 @@ export function createProvider(config: Config): AiProvider {
     if (!config.BASETEN_API_KEY) throw new Error('AI_PROVIDER=baseten requires BASETEN_API_KEY');
     const text = new BasetenProvider(config.BASETEN_API_KEY, config.BASETEN_MODEL_ID, config.BASETEN_API_URL);
     if (!config.WAVESPEED_API_KEY) return text;
-    return new WaveSpeedProvider(config.WAVESPEED_API_KEY, config.WAVESPEED_MODEL, text, config.PUBLIC_URL);
+    return new WaveSpeedProvider(config.WAVESPEED_API_KEY, config.WAVESPEED_MODEL, config.WAVESPEED_EDIT_MODEL, text, config.PUBLIC_URL);
   }
   return new UnconfiguredProvider();
 }

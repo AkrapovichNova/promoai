@@ -92,6 +92,7 @@ export class WaveSpeedProvider implements AiProvider {
   constructor(
     private readonly apiKey: string,
     private readonly model: string,
+    private readonly editModel: string,
     private readonly text: AiProvider,
     private readonly publicUrl: string,
   ) {}
@@ -107,13 +108,21 @@ export class WaveSpeedProvider implements AiProvider {
       authorization: `Bearer ${this.apiKey}`,
     };
     let taskId: string;
+    let resultModel = this.model;
     try {
       const size = (req.size ?? '1024x1024').replace('*', 'x');
-      // FLUX models take width x height and a sync flag; Seedream, Nano Banana and others take an aspect ratio.
-      const payload = /flux/i.test(this.model)
-        ? { prompt: req.prompt, size, num_images: 1, enable_sync_mode: false }
-        : { prompt: req.prompt, aspect_ratio: toAspectRatio(size) };
-      const submit = await fetch(`${base}/${this.model}`, {
+      const refs = (req.referenceImages ?? []).filter(Boolean).slice(0, 4);
+      const editing = refs.length > 0 && Boolean(this.editModel);
+      const model = editing ? this.editModel : this.model;
+      resultModel = model;
+      // Edit models take reference images and an aspect ratio.
+      // FLUX text-to-image takes width x height and a sync flag; Seedream, Nano Banana and others take an aspect ratio.
+      const payload = editing
+        ? { prompt: req.prompt, images: refs, aspect_ratio: toAspectRatio(size) }
+        : /flux/i.test(model)
+          ? { prompt: req.prompt, size, num_images: 1, enable_sync_mode: false }
+          : { prompt: req.prompt, aspect_ratio: toAspectRatio(size) };
+      const submit = await fetch(`${base}/${model}`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
@@ -124,7 +133,7 @@ export class WaveSpeedProvider implements AiProvider {
         throw new AppError(ERROR_CODES.AI_FAILED, `Image provider error (${submit.status}): ${detail}`);
       }
       const submitJson = (await submit.json()) as { data?: { id?: string; outputs?: string[]; status?: string } };
-      if (submitJson.data?.outputs?.[0]) return { url: submitJson.data.outputs[0], model: this.model };
+      if (submitJson.data?.outputs?.[0]) return { url: submitJson.data.outputs[0], model };
       taskId = submitJson.data?.id ?? '';
       if (!taskId) throw new AppError(ERROR_CODES.AI_FAILED, 'Image provider returned no task id');
     } catch (e) {
@@ -147,7 +156,7 @@ export class WaveSpeedProvider implements AiProvider {
       };
       const status = json.data?.status;
       if (status === 'completed' && json.data?.outputs?.[0]) {
-        return { url: json.data.outputs[0], model: this.model };
+        return { url: json.data.outputs[0], model: resultModel };
       }
       if (status === 'failed' || status === 'cancelled' || status === 'timeout' || status === 'deleted') {
         throw new AppError(ERROR_CODES.AI_FAILED, `Image generation ${status}${json.data?.error ? `: ${json.data.error}` : ''}`);

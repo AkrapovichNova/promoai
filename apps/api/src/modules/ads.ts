@@ -8,6 +8,7 @@ import { adProjects, adVariants } from '../db/schema';
 import { generateImageWithUsage, generateStructured } from '../ai';
 import { languageLine, makeAiContext, profileBlock, SAFETY_RULES, type ProfileContext } from '../services/context';
 import { getProfileContext } from '../services/profile';
+import { findBusinessPhotos } from '../services/placePhotos';
 import { assertResourceLimit, consumeQuota } from '../services/usage';
 
 const adCopySchema = z.object({
@@ -201,15 +202,36 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
     const style = (input.style ?? 'photo') as keyof typeof STYLE_HINT;
     const styleHint: string = STYLE_HINT[style] ?? 'professional advertising photo, natural light';
     const brand = brandScene(profile);
-    const prompt = [
-      brand.intro,
-      styleHint,
-      variant.imagePrompt,
-      brand.sign,
-      profile ? 'No watermarks, no other text or logos.' : 'No text, no logos, no watermarks.',
-    ]
-      .filter(Boolean)
-      .join('. ');
+
+    // Real photos of the business from Google Maps make the ad match the real place.
+    let photos: string[] = [];
+    if (profile) {
+      try {
+        photos = await findBusinessPhotos(
+          { name: profile.name, city: profile.city, website: profile.website },
+          { config: app.config },
+        );
+      } catch (e) {
+        req.log.warn({ err: e }, 'business photo lookup failed');
+      }
+    }
+
+    const promptParts: string[] = photos.length
+      ? [
+          `The attached images are real photos of the business "${clean(profile!.name)}"${profile!.city ? ` in ${clean(profile!.city)}` : ''}. Create a much better professional advertising image based on them. Keep the real place recognizable: the same building, interior, food and people; the same sign with the name "${clean(profile!.name)}" spelled exactly as written.`,
+          brand.intro,
+          styleHint,
+          variant.imagePrompt,
+          'No watermarks, no unrelated text.',
+        ]
+      : [
+          brand.intro,
+          styleHint,
+          variant.imagePrompt,
+          brand.sign,
+          profile ? 'No watermarks, no other text or logos.' : 'No text, no logos, no watermarks.',
+        ];
+    const prompt = promptParts.filter(Boolean).join('. ');
 
     await app.db
       .update(adVariants)
@@ -218,13 +240,17 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
 
     const ctx = makeAiContext({ db: app.db, provider: app.ai, userId, module: 'advertisement_image', meter: 'image', logger: req.log });
     try {
-      const res = await generateImageWithUsage(ctx, { prompt, size: '1024x1024' });
+      const res = await generateImageWithUsage(ctx, {
+        prompt,
+        size: '1024x1024',
+        ...(photos.length ? { referenceImages: photos } : {}),
+      });
       const [updated] = await app.db
         .update(adVariants)
         .set({ imageUrl: res.url, imageStatus: 'ready' })
         .where(and(eq(adVariants.id, variantId), eq(adVariants.userId, userId)))
         .returning();
-      return { variant: updated! };
+      return { variant: updated!, usedRealPhotos: photos.length > 0 };
     } catch (e) {
       await app.db
         .update(adVariants)

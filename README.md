@@ -62,7 +62,8 @@ npm run verify:ai -w @promoai/api   # живая проверка на запу�
 Задайте в Secrets проекта (Freebuff кладёт их в `.env.local`, сервер читает его при старте) или в окружении сервера:
 
 - `BASETEN_API_KEY` — тексты, чат, планы, разборы; `BASETEN_MODEL_ID` необязателен (по умолчанию берётся первая модель из `GET /v1/models`);
-- `WAVESPEED_API_KEY` — картинки для объявлений; `WAVESPEED_MODEL` по умолчанию `bytedance/seedream-v5.0-flash` (хорошо рисует надписи на вывесках).
+- `WAVESPEED_API_KEY` — картинки для объявлений; `WAVESPEED_MODEL` по умолчанию `bytedance/seedream-v5.0-flash` (хорошо рисует надписи на вывесках), `WAVESPEED_EDIT_MODEL` по умолчанию `bytedance/seedream-v5.0-flash/edit` (переделывает реальные фото);
+- `GOOGLE_MAPS_API_KEY` — ключ Google Maps Places API (New). Если он задан, сервер ищет бизнес по названию и городу из профиля, берёт его реальные фото из Google Maps и строит картинку объявления по ним. Без ключа картинка рисуется с нуля.
 
 При старте сервер проверяет ключи без расхода токенов и картинок: Baseten — `GET /v1/models`, WaveSpeedAI — `GET /api/v3/balance`. Итог пишется в лог и отдаётся в `GET /health`:
 
