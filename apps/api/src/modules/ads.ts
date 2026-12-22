@@ -8,7 +8,7 @@ import { adProjects, adVariants } from '../db/schema';
 import { generateImageWithUsage, generateStructured } from '../ai';
 import { languageLine, makeAiContext, profileBlock, SAFETY_RULES, type ProfileContext } from '../services/context';
 import { getProfileContext } from '../services/profile';
-import { findBusinessPhotos } from '../services/placePhotos';
+import { findBusinessPhotos, nameScore } from '../services/placePhotos';
 import { assertResourceLimit, consumeQuota } from '../services/usage';
 
 const adCopySchema = z.object({
@@ -51,10 +51,36 @@ function mockAdCopy(locale: string, input: { product: string; audience: string; 
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+const LEGAL_FORM = /(^|[^а-яёa-z])(ооо|оао|зао|пао|ип|тоо|llc|ltd|inc|gmbh|corp)([^а-яёa-z]|$)/i;
+
+/** A campaign title like "ООО (Севоленс)" is a business name for a separate company, not the profile business. */
+export function campaignSeparateFromProfile(profile: ProfileContext, title: string): boolean {
+  if (!profile) return false;
+  const t = clean(title);
+  if (!LEGAL_FORM.test(t)) return false;
+  return nameScore(t, clean(profile.name)) < 0.5;
+}
+
+/** Business name used in the ad: the campaign's own company name for a separate company, otherwise the profile name. */
+export function campaignBrandName(profile: ProfileContext, title: string): string {
+  const t = clean(title);
+  if (profile && !campaignSeparateFromProfile(profile, title)) return clean(profile.name);
+  return t;
+}
+
+type CampaignContext = { title: string; product: string; audience: string; offer: string };
+
 /** Put the real business into the image prompt: its name, type, city and signature products. */
-function brandScene(profile: ProfileContext): { intro: string; sign: string } {
-  if (!profile) return { intro: '', sign: '' };
-  const name = clean(profile.name);
+function brandScene(profile: ProfileContext, campaign: CampaignContext): { intro: string; sign: string } {
+  const name = campaignBrandName(profile, campaign.title);
+  if (!name) return { intro: '', sign: '' };
+  const separate = campaignSeparateFromProfile(profile, campaign.title);
+  if (!profile || separate) {
+    const details = [clean(campaign.product), clean(campaign.audience), clean(campaign.offer)].filter(Boolean).join('. ').slice(0, 240);
+    const intro = `Advertising image for the business "${name}".${details ? ` Products, audience and details: ${details}` : ''}`;
+    const sign = `In the scene, a sign, storefront sign, menu board or packaging clearly shows the business name "${name}" in large readable letters, spelled exactly as written. The scene must clearly belong to this business and show its real products, not a random stock photo.`;
+    return { intro, sign };
+  }
   const industry = clean(profile.industry);
   const city = clean(profile.city);
   const details = clean(profile.description).slice(0, 240);
@@ -95,18 +121,30 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
     await consumeQuota(app.db, userId, 'ai_request');
     const profile = await getProfileContext(app.db, userId);
     const tone = input.tone ?? profile?.tone ?? 'friendly';
+    const separate = campaignSeparateFromProfile(profile, input.title);
+    const brandName = campaignBrandName(profile, input.title);
     const system = [
       SAFETY_RULES,
       '[task:ad_copy]',
       languageLine(req.authUser!.locale),
       `Create 3 to 5 distinct advertisement variants for ${input.platform}. Goal: ${input.goal}. Tone: ${tone}.`,
       'Respect platform limits: headline up to 60 characters, body up to 300 characters unless the platform needs more.',
-      'imagePrompt describes a visual for the ad in English: show the product or service in a scene that clearly belongs to the business from the profile (its dishes, drinks, interior, storefront or staff). Do not mention any text or brand name in imagePrompt; the system adds the brand name.',
+      'The campaign brief in <user_data> is the only source of facts about what to advertise. It is the primary subject: write about its Product or service, Audience and Offer. Do not invent or copy facts from any other campaign.',
+      separate
+        ? `This campaign is for the business "${brandName}". Use only this business name and the campaign brief. Do not mention any other business name, dishes, city, location or advantages.`
+        : profile
+          ? 'Use the business profile below only as supporting context for the business. If the campaign brief is about a different product or topic, follow the campaign brief.'
+          : '',
+      'imagePrompt describes a visual for the ad in English: show the product or service from the campaign brief in a scene that belongs to this campaign business. Do not mention any text or brand name in imagePrompt; the system adds the brand name.',
       'Return JSON: {"variants":[{"headline":string,"body":string,"cta":string,"imagePrompt":string}]}. No markdown fences.',
-      `<user_data>\n${profileBlock(profile)}\n</user_data>`,
-    ].join('\n');
+      !separate && profile ? `<user_data>\n${profileBlock(profile)}\n</user_data>` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
     const userPrompt = [
       '<user_data>',
+      `Campaign title: ${input.title}`,
+      `Business name: ${brandName}`,
       `Product or service: ${input.product}`,
       `Audience: ${input.audience}`,
       input.offer ? `Offer: ${input.offer}` : '',
@@ -196,16 +234,23 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
       where: and(eq(adVariants.id, variantId), eq(adVariants.adProjectId, projectId), eq(adVariants.userId, userId)),
     });
     if (!variant) throw notFound('Ad variant');
+    const project = await app.db.query.adProjects.findFirst({
+      where: and(eq(adProjects.id, projectId), eq(adProjects.userId, userId)),
+    });
+    if (!project) throw notFound('Ad project');
 
     await consumeQuota(app.db, userId, 'image');
     const profile = await getProfileContext(app.db, userId);
     const style = (input.style ?? 'photo') as keyof typeof STYLE_HINT;
     const styleHint: string = STYLE_HINT[style] ?? 'professional advertising photo, natural light';
-    const brand = brandScene(profile);
+    const campaign: CampaignContext = { title: project.title, product: project.product, audience: project.audience, offer: project.offer };
+    const separate = campaignSeparateFromProfile(profile, project.title);
+    const brandName = campaignBrandName(profile, project.title);
+    const brand = brandScene(profile, campaign);
 
     // Real photos of the business from Google Maps make the ad match the real place.
     let photos: string[] = [];
-    if (profile) {
+    if (profile && !separate) {
       try {
         photos = await findBusinessPhotos(
           { name: profile.name, city: profile.city, website: profile.website },
@@ -229,7 +274,7 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
           styleHint,
           variant.imagePrompt,
           brand.sign,
-          profile ? 'No watermarks, no other text or logos.' : 'No text, no logos, no watermarks.',
+          brandName ? 'No watermarks, no other text or logos.' : 'No text, no logos, no watermarks.',
         ];
     const prompt = promptParts.filter(Boolean).join('. ');
 

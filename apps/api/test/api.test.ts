@@ -262,6 +262,42 @@ describe('business profile and modules', () => {
     expect(decodeURIComponent(img.json().variant.imageUrl)).toContain('Shashlik House');
   });
 
+  it('uses a separate campaign company instead of the old profile business', async () => {
+    const u = await register(`ads-company-${Date.now()}@test.dev`);
+    await app.inject({
+      method: 'PUT',
+      url: '/business-profile',
+      headers: u.headers,
+      payload: { name: 'Shashlik House', industry: 'Cafe', description: 'Halal shashlik and plov', tone: 'professional', city: 'New York' },
+    });
+    const gen = await app.inject({
+      method: 'POST',
+      url: '/ad-projects',
+      headers: u.headers,
+      payload: {
+        title: 'ООО (Севоленс)',
+        platform: 'instagram',
+        goal: 'sales',
+        product: 'Ресторанный бизнес и розничная торговля',
+        audience: 'Любители шаурмы и пива',
+      },
+    });
+    expect(gen.statusCode).toBe(201);
+    const { project, variants } = gen.json();
+    expect(project.title).toBe('ООО (Севоленс)');
+    const img = await app.inject({
+      method: 'POST',
+      url: `/ad-projects/${project.id}/variants/${variants[0].id}/image`,
+      headers: u.headers,
+      payload: { variantId: variants[0].id },
+    });
+    expect(img.statusCode).toBe(200);
+    const prompt = decodeURIComponent(img.json().variant.imageUrl);
+    expect(prompt).toContain('ООО (Севоленс)');
+    expect(prompt).not.toContain('Shashlik House');
+    expect(prompt).not.toContain('New York');
+  });
+
   it('generates a publication plan inside the requested range', async () => {
     const u = await register(`plan-${Date.now()}@test.dev`);
     const gen = await app.inject({
