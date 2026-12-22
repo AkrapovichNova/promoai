@@ -237,6 +237,31 @@ describe('business profile and modules', () => {
     expect(list.json().projects[0].variants).toHaveLength(variants.length);
   });
 
+  it('puts the business name and products into the ad image prompt', async () => {
+    const u = await register(`ads-brand-${Date.now()}@test.dev`);
+    await app.inject({
+      method: 'PUT',
+      url: '/business-profile',
+      headers: u.headers,
+      payload: { name: 'Shashlik House', industry: 'Cafe', description: 'Grilled meat skewers and fresh salads', tone: 'professional', city: 'New York' },
+    });
+    const gen = await app.inject({
+      method: 'POST',
+      url: '/ad-projects',
+      headers: u.headers,
+      payload: { title: 'Skewers promo', platform: 'instagram', goal: 'sales', product: 'Grilled skewers', audience: 'Local families' },
+    });
+    const { project, variants } = gen.json();
+    const img = await app.inject({
+      method: 'POST',
+      url: `/ad-projects/${project.id}/variants/${variants[0].id}/image`,
+      headers: u.headers,
+      payload: { variantId: variants[0].id },
+    });
+    expect(img.statusCode).toBe(200);
+    expect(decodeURIComponent(img.json().variant.imageUrl)).toContain('Shashlik House');
+  });
+
   it('generates a publication plan inside the requested range', async () => {
     const u = await register(`plan-${Date.now()}@test.dev`);
     const gen = await app.inject({

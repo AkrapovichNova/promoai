@@ -6,7 +6,7 @@ import { notFound } from '../errors';
 import { parse, uuidParam } from '../lib/validate';
 import { adProjects, adVariants } from '../db/schema';
 import { generateImageWithUsage, generateStructured } from '../ai';
-import { languageLine, makeAiContext, profileBlock, SAFETY_RULES } from '../services/context';
+import { languageLine, makeAiContext, profileBlock, SAFETY_RULES, type ProfileContext } from '../services/context';
 import { getProfileContext } from '../services/profile';
 import { assertResourceLimit, consumeQuota } from '../services/usage';
 
@@ -48,6 +48,20 @@ function mockAdCopy(locale: string, input: { product: string; audience: string; 
   };
 }
 
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Put the real business into the image prompt: its name, type, city and signature products. */
+function brandScene(profile: ProfileContext): { intro: string; sign: string } {
+  if (!profile) return { intro: '', sign: '' };
+  const name = clean(profile.name);
+  const industry = clean(profile.industry);
+  const city = clean(profile.city);
+  const details = clean(profile.description).slice(0, 240);
+  const intro = `Advertising image for the real business "${name}", a ${industry}${city ? ` in ${city}` : ''}.${details ? ` Signature products and details: ${details}` : ''}`;
+  const sign = `In the scene, a sign, storefront sign, menu board or packaging clearly shows the business name "${name}" in large readable letters, spelled exactly as written. The scene must clearly belong to this business, not a random stock photo.`;
+  return { intro, sign };
+}
+
 export async function adsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/ad-projects', { preHandler: app.authenticate }, async (req) => {
     const userId = req.authUser!.id;
@@ -86,7 +100,7 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
       languageLine(req.authUser!.locale),
       `Create 3 to 5 distinct advertisement variants for ${input.platform}. Goal: ${input.goal}. Tone: ${tone}.`,
       'Respect platform limits: headline up to 60 characters, body up to 300 characters unless the platform needs more.',
-      'imagePrompt describes a visual for the ad in English, without text overlays.',
+      'imagePrompt describes a visual for the ad in English: show the product or service in a scene that clearly belongs to the business from the profile (its dishes, drinks, interior, storefront or staff). Do not mention any text or brand name in imagePrompt; the system adds the brand name.',
       'Return JSON: {"variants":[{"headline":string,"body":string,"cta":string,"imagePrompt":string}]}. No markdown fences.',
       `<user_data>\n${profileBlock(profile)}\n</user_data>`,
     ].join('\n');
@@ -186,11 +200,13 @@ export async function adsRoutes(app: FastifyInstance): Promise<void> {
     const profile = await getProfileContext(app.db, userId);
     const style = (input.style ?? 'photo') as keyof typeof STYLE_HINT;
     const styleHint: string = STYLE_HINT[style] ?? 'professional advertising photo, natural light';
+    const brand = brandScene(profile);
     const prompt = [
+      brand.intro,
       styleHint,
       variant.imagePrompt,
-      profile ? `Brand: ${profile.name} (${profile.industry})` : '',
-      'No text, no logos, no watermarks.',
+      brand.sign,
+      profile ? 'No watermarks, no other text or logos.' : 'No text, no logos, no watermarks.',
     ]
       .filter(Boolean)
       .join('. ');
