@@ -45,7 +45,7 @@ describe('AI key check', () => {
     }) as typeof fetch);
     expect(health.aiReady).toBe(true);
     expect(health.providers.baseten).toEqual({ configured: true, keyAccepted: true, model: 'deepseek-ai/Test-Model' });
-    expect(health.providers.wavespeed).toEqual({ configured: true, keyAccepted: true, model: 'wavespeed-ai/flux-schnell' });
+    expect(health.providers.wavespeed).toEqual({ configured: true, keyAccepted: true, model: 'bytedance/seedream-v5.0-flash' });
     expect(calls).toHaveLength(2);
   });
 

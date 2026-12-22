@@ -4,6 +4,17 @@ import type { AiProvider, ImageRequest, ImageResult, TextRequest, TextResult } f
 
 const stripFences = (s: string) => s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
 
+/** Turn a "WxH" size into an aspect ratio like "1:1" for models that use aspect_ratio. */
+function toAspectRatio(size: string): string {
+  const m = /^(\d+)x(\d+)$/.exec(size);
+  if (!m) return '1:1';
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const g = gcd(w, h);
+  return `${w / g}:${h / g}`;
+}
+
 export class BasetenProvider implements AiProvider {
   readonly name = 'baseten';
   private resolvedModel?: string;
@@ -97,15 +108,15 @@ export class WaveSpeedProvider implements AiProvider {
     };
     let taskId: string;
     try {
+      const size = (req.size ?? '1024x1024').replace('*', 'x');
+      // FLUX models take width x height and a sync flag; Seedream, Nano Banana and others take an aspect ratio.
+      const payload = /flux/i.test(this.model)
+        ? { prompt: req.prompt, size, num_images: 1, enable_sync_mode: false }
+        : { prompt: req.prompt, aspect_ratio: toAspectRatio(size) };
       const submit = await fetch(`${base}/${this.model}`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          prompt: req.prompt,
-          size: (req.size ?? '1024x1024').replace('*', 'x'),
-          num_images: 1,
-          enable_sync_mode: false,
-        }),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(30_000),
       });
       if (!submit.ok) {

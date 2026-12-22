@@ -17,7 +17,7 @@ const envSchema = z.object({
   BASETEN_MODEL_ID: z.string().optional(),
   BASETEN_API_URL: z.string().default('https://inference.baseten.co/v1'),
   WAVESPEED_API_KEY: z.string().optional(),
-  WAVESPEED_MODEL: z.string().default('wavespeed-ai/flux-schnell'),
+  WAVESPEED_MODEL: z.string().default('bytedance/seedream-v5.0-flash'),
   BILLING_MODE: z.enum(['dev', 'store']).default('store'),
   REVENUECAT_WEBHOOK_SECRET: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug']).default('info'),

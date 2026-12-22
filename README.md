@@ -62,7 +62,7 @@ npm run verify:ai -w @promoai/api   # живая проверка на запу�
 Задайте в Secrets проекта (Freebuff кладёт их в `.env.local`, сервер читает его при старте) или в окружении сервера:
 
 - `BASETEN_API_KEY` — тексты, чат, планы, разборы; `BASETEN_MODEL_ID` необязателен (по умолчанию берётся первая модель из `GET /v1/models`);
-- `WAVESPEED_API_KEY` — картинки для объявлений; `WAVESPEED_MODEL` по умолчанию `wavespeed-ai/flux-schnell`.
+- `WAVESPEED_API_KEY` — картинки для объявлений; `WAVESPEED_MODEL` по умолчанию `bytedance/seedream-v5.0-flash` (хорошо рисует надписи на вывесках).
 
 При старте сервер проверяет ключи без расхода токенов и картинок: Baseten — `GET /v1/models`, WaveSpeedAI — `GET /api/v3/balance`. Итог пишется в лог и отдаётся в `GET /health`:
 
@@ -73,7 +73,7 @@ npm run verify:ai -w @promoai/api   # живая проверка на запу�
   "aiReady": true,
   "providers": {
     "baseten": { "configured": true, "keyAccepted": true, "model": "..." },
-    "wavespeed": { "configured": true, "keyAccepted": true, "model": "wavespeed-ai/flux-schnell" }
+    "wavespeed": { "configured": true, "keyAccepted": true, "model": "bytedance/seedream-v5.0-flash" }
   },
   "checkedAt": "..."
 }
